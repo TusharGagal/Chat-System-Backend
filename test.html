@@ -771,7 +771,7 @@
     if (!socket || !currentRoomId) return;
     socket.emit("typing:start", { roomId: currentRoomId });
     clearTimeout(typingTimeout);
-    typingTimeout = setTimeout(stopTyping, 2000);
+    typingTimeout = setTimeout(stopTyping, 5000);
   }
 
   function stopTyping() {
