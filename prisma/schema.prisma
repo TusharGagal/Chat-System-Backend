@@ -1,0 +1,83 @@
+generator client {
+    provider = "prisma-client-js"
+    output   = "../src/generated/prisma"
+}
+
+datasource db {
+    provider = "postgresql"
+}
+
+enum Role {
+    ADMIN
+    WRITE
+    READ
+}
+
+enum MessageType {
+    TEXT
+    AUDIO
+    DOCUMENT
+    VIDEO
+    IMAGE
+}
+
+model User {
+    id        String   @id @default(cuid())
+    email     String   @unique
+    username  String   @unique
+    password  String
+    avatarURL String?
+    createdAt DateTime @default(now())
+    updatedAt DateTime @updatedAt
+
+    memberships RoomMember[]
+    messages    Message[]
+
+    @@map("users")
+}
+
+model Room {
+    id          String   @id @default(cuid())
+    name        String
+    description String?
+    isGroup     Boolean  @default(true)
+    createdAt   DateTime @default(now())
+    updatedAt   DateTime @updatedAt
+
+    members  RoomMember[]
+    messages Message[]
+
+    @@map("rooms")
+}
+
+model RoomMember {
+    id       String   @id @default(cuid())
+    role     Role     @default(WRITE)
+    userId   String
+    roomId   String
+    user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+    room     Room     @relation(fields: [roomId], references: [id], onDelete: Cascade)
+    joinedAt DateTime @default(now())
+
+    @@unique([userId, roomId])
+    @@map("room_members")
+}
+
+model Message {
+    id            String      @id @default(cuid())
+    type          MessageType @default(TEXT)
+    content       String?
+    fileUrl       String?
+    fileName      String?
+    fileMimeType  String?
+    fileSizeBytes Int?
+    isDeleted     Boolean     @default(false)
+    createdAt     DateTime    @default(now())
+    updatedAt     DateTime    @updatedAt
+    senderId      String
+    roomId        String
+    sender        User        @relation(fields: [senderId], references: [id])
+    room          Room        @relation(fields: [roomId], references: [id], onDelete: Cascade)
+
+    @@map("messages")
+}

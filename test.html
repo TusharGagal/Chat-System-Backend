@@ -1,0 +1,792 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Chat System Test</title>
+  <script src="https://cdn.socket.io/4.7.4/socket.io.min.js"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: Arial, sans-serif; background: #f0f2f5; }
+
+    .header {
+      background: #007bff;
+      color: white;
+      padding: 15px 20px;
+      font-size: 20px;
+      font-weight: bold;
+    }
+
+    .container {
+      display: grid;
+      grid-template-columns: 300px 1fr;
+      gap: 15px;
+      padding: 15px;
+      max-width: 1400px;
+      margin: 0 auto;
+    }
+
+    .sidebar { display: flex; flex-direction: column; gap: 15px; }
+    .main { display: flex; flex-direction: column; gap: 15px; }
+
+    .card {
+      background: white;
+      border-radius: 8px;
+      padding: 15px;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+    }
+
+    .card h3 {
+      font-size: 14px;
+      font-weight: bold;
+      margin-bottom: 10px;
+      padding-bottom: 8px;
+      border-bottom: 1px solid #eee;
+      color: #333;
+    }
+
+    input, select {
+      width: 100%;
+      padding: 8px;
+      margin: 4px 0;
+      border: 1px solid #ddd;
+      border-radius: 4px;
+      font-size: 13px;
+    }
+
+    button {
+      padding: 8px 12px;
+      border: none;
+      border-radius: 4px;
+      cursor: pointer;
+      font-size: 13px;
+      margin: 3px 0;
+    }
+
+    .btn-primary { background: #007bff; color: white; width: 100%; }
+    .btn-success { background: #28a745; color: white; width: 100%; }
+    .btn-danger { background: #dc3545; color: white; }
+    .btn-warning { background: #ffc107; color: #333; width: 100%; }
+    .btn-secondary { background: #6c757d; color: white; width: 100%; }
+    button:hover { opacity: 0.9; }
+
+    .status {
+      font-size: 12px;
+      padding: 4px 8px;
+      border-radius: 4px;
+      margin: 4px 0;
+    }
+    .status.success { background: #d4edda; color: #155724; }
+    .status.error { background: #f8d7da; color: #721c24; }
+    .status.info { background: #d1ecf1; color: #0c5460; }
+
+    .room-item {
+      padding: 8px;
+      border: 1px solid #eee;
+      border-radius: 4px;
+      margin: 4px 0;
+      cursor: pointer;
+      font-size: 13px;
+    }
+    .room-item:hover { background: #f0f2f5; }
+    .room-item.active { background: #e3f2fd; border-color: #007bff; }
+
+    .member-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 6px 8px;
+      border: 1px solid #eee;
+      border-radius: 4px;
+      margin: 4px 0;
+      font-size: 13px;
+    }
+
+    .role-badge {
+      padding: 2px 8px;
+      border-radius: 10px;
+      font-size: 11px;
+      font-weight: bold;
+    }
+    .role-ADMIN { background: #dc3545; color: white; }
+    .role-WRITE { background: #28a745; color: white; }
+    .role-READ { background: #6c757d; color: white; }
+
+    #messages {
+      height: 300px;
+      overflow-y: auto;
+      border: 1px solid #eee;
+      border-radius: 4px;
+      padding: 10px;
+      background: #f8f9fa;
+    }
+
+    .message-item {
+      margin: 6px 0;
+      padding: 8px;
+      background: white;
+      border-radius: 6px;
+      border: 1px solid #eee;
+      font-size: 13px;
+    }
+
+    .message-item .sender { font-weight: bold; color: #007bff; }
+    .message-item .time { float: right; color: #999; font-size: 11px; }
+    .message-item.deleted { opacity: 0.5; text-decoration: line-through; }
+
+    .typing-indicator { color: #999; font-style: italic; font-size: 12px; min-height: 18px; }
+
+    .message-input-row {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+
+    .message-input-row input { margin: 0; }
+    .message-input-row button { white-space: nowrap; width: auto; }
+
+    #logs {
+      height: 120px;
+      overflow-y: auto;
+      font-size: 11px;
+      font-family: monospace;
+      background: #1e1e1e;
+      color: #00ff00;
+      padding: 8px;
+      border-radius: 4px;
+    }
+
+    .connection-bar {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+    .connection-bar button { width: auto; }
+
+    .dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: #dc3545;
+      display: inline-block;
+    }
+    .dot.connected { background: #28a745; }
+
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .file-type-row { display: flex; gap: 8px; align-items: center; }
+    .file-type-row select { margin: 0; }
+    .file-type-row button { width: auto; white-space: nowrap; }
+  </style>
+</head>
+<body>
+
+<div class="header">
+  🔌 Chat System — Full Test Dashboard
+  <span id="connectionDot" class="dot" style="margin-left: 10px;"></span>
+  <span id="connectionText" style="font-size: 13px; margin-left: 5px;">Not connected</span>
+</div>
+
+<div class="container">
+
+  <!-- LEFT SIDEBAR -->
+  <div class="sidebar">
+
+    <!-- AUTH SECTION -->
+    <div class="card">
+      <h3>👤 Auth</h3>
+      <input type="email" id="email" placeholder="Email" value="test@gmail.com" />
+      <input type="password" id="password" placeholder="Password" value="password123" />
+      <button class="btn-primary" onclick="login()">Login</button>
+      <button class="btn-secondary" onclick="showRegister()">Register New User</button>
+      <div id="authStatus"></div>
+    </div>
+
+    <!-- REGISTER SECTION -->
+    <div class="card" id="registerCard" style="display:none">
+      <h3>📝 Register</h3>
+      <input type="email" id="regEmail" placeholder="Email" />
+      <input type="text" id="regUsername" placeholder="Username" />
+      <input type="password" id="regPassword" placeholder="Password (min 8 chars)" />
+      <button class="btn-success" onclick="register()">Register</button>
+      <div id="registerStatus"></div>
+    </div>
+
+    <!-- CONNECTION SECTION -->
+    <div class="card">
+      <h3>🔌 WebSocket Connection</h3>
+      <div class="connection-bar">
+        <button class="btn-success" onclick="connectSocket()">Connect</button>
+        <button class="btn-danger" onclick="disconnectSocket()">Disconnect</button>
+      </div>
+      <div id="socketStatus" class="status info" style="margin-top: 8px;">Not connected</div>
+    </div>
+
+    <!-- MY ROOMS -->
+    <div class="card">
+      <h3>🏠 My Rooms</h3>
+      <input type="text" id="newRoomName" placeholder="Room name" />
+      <input type="text" id="newRoomDesc" placeholder="Description (optional)" />
+      <button class="btn-primary" onclick="createRoom()">Create Room</button>
+      <button class="btn-secondary" onclick="loadMyRooms()">Refresh Rooms</button>
+      <div id="roomsList" style="margin-top: 8px;"></div>
+    </div>
+
+  </div>
+
+  <!-- MAIN CONTENT -->
+  <div class="main">
+
+    <!-- ROOM DETAILS + MEMBERS -->
+    <div class="grid-2">
+
+      <!-- CURRENT ROOM INFO -->
+      <div class="card">
+        <h3>📋 Current Room</h3>
+        <div id="currentRoomInfo" style="font-size: 13px; color: #666;">No room selected</div>
+      </div>
+
+      <!-- MEMBERS -->
+      <div class="card">
+        <h3>👥 Room Members</h3>
+        <div id="membersList" style="font-size: 13px; color: #666;">No room selected</div>
+      </div>
+
+    </div>
+
+    <!-- MEMBER MANAGEMENT -->
+    <div class="card">
+      <h3>⚙️ Member Management (Admin Only)</h3>
+      <div class="grid-2">
+        <div>
+          <p style="font-size: 12px; color: #666; margin-bottom: 4px;">Add Member</p>
+          <input type="text" id="addUserId" placeholder="User ID to add" />
+          <select id="addRole">
+            <option value="WRITE">WRITE</option>
+            <option value="READ">READ</option>
+            <option value="ADMIN">ADMIN</option>
+          </select>
+          <button class="btn-success" onclick="addMember()">Add Member</button>
+        </div>
+        <div>
+          <p style="font-size: 12px; color: #666; margin-bottom: 4px;">Update Role</p>
+          <input type="text" id="updateUserId" placeholder="User ID" />
+          <select id="updateRole">
+            <option value="WRITE">WRITE</option>
+            <option value="READ">READ</option>
+            <option value="ADMIN">ADMIN</option>
+          </select>
+          <button class="btn-warning" onclick="updateRole()">Update Role</button>
+          <button class="btn-danger" onclick="removeMember()" style="width:100%; margin-top: 3px;">Remove Member</button>
+        </div>
+      </div>
+      <div id="memberMgmtStatus"></div>
+    </div>
+
+    <!-- CHAT -->
+    <div class="card">
+      <h3>💬 Chat</h3>
+      <div class="typing-indicator" id="typingIndicator"></div>
+      <div id="messages"></div>
+      <div style="margin-top: 8px;">
+        <div class="message-input-row">
+          <input
+            type="text"
+            id="messageInput"
+            placeholder="Type a message... (Enter to send)"
+            oninput="onTyping()"
+            onblur="stopTyping()"
+          />
+          <button class="btn-primary" onclick="sendMessage()">Send</button>
+        </div>
+
+        <!-- FILE UPLOAD TEST -->
+        <div class="file-type-row" style="margin-top: 8px;">
+          <select id="fileType" style="width: auto;">
+            <option value="IMAGE">Image</option>
+            <option value="AUDIO">Audio</option>
+            <option value="DOCUMENT">Document</option>
+          </select>
+          <input type="file" id="fileInput" style="width: auto; margin: 0;" />
+          <button class="btn-warning" onclick="sendFile()">Send File</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- EVENT LOGS -->
+    <div class="card">
+      <h3>📋 Event Logs</h3>
+      <div id="logs"></div>
+      <button class="btn-secondary" onclick="clearLogs()" style="width: auto; margin-top: 8px;">Clear Logs</button>
+    </div>
+
+  </div>
+</div>
+
+<script>
+  const API = "http://localhost:4000";
+  let socket = null;
+  let token = null;
+  let currentRoomId = null;
+  let typingTimeout = null;
+
+  // ── HELPERS ──────────────────────────────────────────
+
+  function log(msg, type = "info") {
+    const colors = { info: "#00ff00", error: "#ff4444", warn: "#ffaa00", event: "#00aaff" };
+    const div = document.createElement("div");
+    div.style.color = colors[type] || "#00ff00";
+    div.innerText = new Date().toLocaleTimeString() + " — " + msg;
+    const logs = document.getElementById("logs");
+    logs.appendChild(div);
+    logs.scrollTop = 99999;
+  }
+
+  function clearLogs() {
+    document.getElementById("logs").innerHTML = "";
+  }
+
+  function setStatus(id, msg, type) {
+    const el = document.getElementById(id);
+    el.className = "status " + type;
+    el.innerText = msg;
+  }
+
+  async function apiCall(path, method, body, authToken) {
+    const headers = { "Content-Type": "application/json" };
+    if (authToken) headers["Authorization"] = "Bearer " + authToken;
+    const res = await fetch(API + "/trpc/" + path, {
+      method,
+      headers,
+      body: body ? JSON.stringify(body) : undefined,
+    });
+    return res.json();
+  }
+
+  // ── AUTH ──────────────────────────────────────────────
+
+  function showRegister() {
+    const card = document.getElementById("registerCard");
+    card.style.display = card.style.display === "none" ? "block" : "none";
+  }
+
+  async function register() {
+    const email = document.getElementById("regEmail").value;
+    const username = document.getElementById("regUsername").value;
+    const password = document.getElementById("regPassword").value;
+
+    try {
+      const data = await apiCall("auth.register", "POST", { email, username, password });
+      if (data.error) {
+        setStatus("registerStatus", "❌ " + data.error.message, "error");
+        log("❌ Register failed: " + data.error.message, "error");
+        return;
+      }
+      setStatus("registerStatus", "✅ Registered! User ID: " + data.result.data.user.id, "success");
+      log("✅ Registered: " + username);
+    } catch (err) {
+      setStatus("registerStatus", "❌ " + err.message, "error");
+    }
+  }
+
+  async function login() {
+    const email = document.getElementById("email").value;
+    const password = document.getElementById("password").value;
+
+    localStorage.clear();
+    
+    try {
+      const data = await apiCall("auth.login", "POST", { email, password });
+      if (data.error) {
+        setStatus("authStatus", "❌ " + data.error.message, "error");
+        log("❌ Login failed: " + data.error.message, "error");
+        return;
+      }
+      token = data.result.data.token;
+      const user = data.result.data.user;
+      setStatus("authStatus", `✅ Logged in as ${user.username} (${user.id})`, "success");
+      log("✅ Logged in as: " + user.username);
+      loadMyRooms();
+    } catch (err) {
+      setStatus("authStatus", "❌ " + err.message, "error");
+    }
+  }
+
+  // ── SOCKET ────────────────────────────────────────────
+
+  function connectSocket() {
+    if (!token) { log("❌ Login first", "error"); return; }
+
+    socket = io(API, { auth: { token } });
+
+    socket.on("connect", () => {
+      document.getElementById("connectionDot").className = "dot connected";
+      document.getElementById("connectionText").innerText = "Connected";
+      setStatus("socketStatus", "✅ Connected — ID: " + socket.id, "success");
+      log("✅ Socket connected: " + socket.id);
+    });
+
+    socket.on("disconnect", () => {
+      document.getElementById("connectionDot").className = "dot";
+      document.getElementById("connectionText").innerText = "Disconnected";
+      setStatus("socketStatus", "❌ Disconnected", "error");
+      log("❌ Socket disconnected", "error");
+    });
+
+    socket.on("connect_error", (err) => {
+      setStatus("socketStatus", "❌ " + err.message, "error");
+      log("❌ Connection error: " + err.message, "error");
+    });
+
+    socket.on("error", (data) => {
+      log("❌ Socket error: " + data.message, "error");
+    });
+
+    socket.on("message:new", (message) => {
+      log("📨 message:new — " + message.sender.username + ": " + (message.content || "[file]"), "event");
+      addMessage(message);
+    });
+
+    socket.on("message:deleted", (data) => {
+      log("🗑️ message:deleted — " + data.messageId, "event");
+      const el = document.getElementById("msg-" + data.messageId);
+      if (el) el.classList.add("deleted");
+    });
+
+    socket.on("typing:update", (data) => {
+      const indicator = document.getElementById("typingIndicator");
+      if (data.typingUsers.length > 0) {
+        indicator.innerText = data.typingUsers.join(", ") + " is typing...";
+        log("⌨️ typing:update — " + data.typingUsers.join(", "), "event");
+      } else {
+        indicator.innerText = "";
+      }
+    });
+  }
+
+  function disconnectSocket() {
+    if (socket) { socket.disconnect(); socket = null; }
+  }
+
+  // ── ROOMS ─────────────────────────────────────────────
+
+  async function loadMyRooms() {
+    if (!token) return;
+    try {
+      const data = await apiCall("room.myRooms", "GET", null, token);
+      if (data.error) { log("❌ Load rooms failed: " + data.error.message, "error"); return; }
+
+      const rooms = data.result.data;
+      const container = document.getElementById("roomsList");
+      container.innerHTML = "";
+
+      if (rooms.length === 0) {
+        container.innerHTML = '<div style="color: #999; font-size: 13px;">No rooms yet</div>';
+        return;
+      }
+
+      rooms.forEach(room => {
+        const div = document.createElement("div");
+        div.className = "room-item" + (room.id === currentRoomId ? " active" : "");
+        div.innerHTML = `
+          <strong>${room.name}</strong>
+          <span style="float:right; font-size:11px; color:#999">${room._count.messages} msgs</span>
+          <div style="font-size:11px; color:#666">${room.members.length} members</div>
+        `;
+        div.onclick = () => selectRoom(room);
+        container.appendChild(div);
+      });
+
+      log("✅ Loaded " + rooms.length + " rooms");
+    } catch (err) {
+      log("❌ " + err.message, "error");
+    }
+  }
+
+  async function createRoom() {
+    const name = document.getElementById("newRoomName").value.trim();
+    const description = document.getElementById("newRoomDesc").value.trim();
+    if (!name) { log("❌ Room name is required", "error"); return; }
+
+    try {
+      const data = await apiCall("room.create", "POST", { name, description }, token);
+      if (data.error) { log("❌ Create room failed: " + data.error.message, "error"); return; }
+      log("✅ Room created: " + name);
+      document.getElementById("newRoomName").value = "";
+      document.getElementById("newRoomDesc").value = "";
+      loadMyRooms();
+    } catch (err) {
+      log("❌ " + err.message, "error");
+    }
+  }
+
+  async function selectRoom(room) {
+    currentRoomId = room.id;
+    document.getElementById("messages").innerHTML = "";
+
+    // Update room info
+    document.getElementById("currentRoomInfo").innerHTML = `
+      <strong>${room.name}</strong><br>
+      <span style="color:#666">${room.description || "No description"}</span><br>
+      <span style="font-size:11px; color:#999">ID: ${room.id}</span>
+    `;
+
+    // Update members list
+    renderMembers(room.members);
+
+    // Join via socket
+    if (socket) {
+      socket.emit("room:join", room.id);
+      log("📥 Joined room: " + room.name);
+    }
+
+    // Load message history
+    await loadMessages(room.id);
+
+    // Highlight active room
+    document.querySelectorAll(".room-item").forEach(el => el.classList.remove("active"));
+    event.currentTarget.classList.add("active");
+  }
+
+  function renderMembers(members) {
+    const container = document.getElementById("membersList");
+    container.innerHTML = "";
+
+    members.forEach(member => {
+      const div = document.createElement("div");
+      div.className = "member-item";
+      div.innerHTML = `
+        <span>${member.user.username}</span>
+        <span class="role-badge role-${member.role}">${member.role}</span>
+      `;
+      container.appendChild(div);
+    });
+  }
+
+  // ── MEMBER MANAGEMENT ────────────────────────────────
+
+  async function addMember() {
+    if (!currentRoomId) { log("❌ Select a room first", "error"); return; }
+    const userId = document.getElementById("addUserId").value.trim();
+    const role = document.getElementById("addRole").value;
+    if (!userId) { log("❌ Enter a user ID", "error"); return; }
+
+    try {
+      const data = await apiCall("room.addMember", "POST", { roomId: currentRoomId, userId, role }, token);
+      if (data.error) {
+        setStatus("memberMgmtStatus", "❌ " + data.error.message, "error");
+        log("❌ Add member failed: " + data.error.message, "error");
+        return;
+      }
+      setStatus("memberMgmtStatus", "✅ Member added as " + role, "success");
+      log("✅ Member added: " + userId + " as " + role);
+      document.getElementById("addUserId").value = "";
+      loadMyRooms();
+    } catch (err) {
+      log("❌ " + err.message, "error");
+    }
+  }
+
+  async function updateRole() {
+    if (!currentRoomId) { log("❌ Select a room first", "error"); return; }
+    const userId = document.getElementById("updateUserId").value.trim();
+    const role = document.getElementById("updateRole").value;
+    if (!userId) { log("❌ Enter a user ID", "error"); return; }
+
+    try {
+      const data = await apiCall("room.updateMemberRole", "POST", { roomId: currentRoomId, userId, role }, token);
+      if (data.error) {
+        setStatus("memberMgmtStatus", "❌ " + data.error.message, "error");
+        log("❌ Update role failed: " + data.error.message, "error");
+        return;
+      }
+      setStatus("memberMgmtStatus", "✅ Role updated to " + role, "success");
+      log("✅ Role updated: " + userId + " → " + role);
+      loadMyRooms();
+    } catch (err) {
+      log("❌ " + err.message, "error");
+    }
+  }
+
+  async function removeMember() {
+    if (!currentRoomId) { log("❌ Select a room first", "error"); return; }
+    const userId = document.getElementById("updateUserId").value.trim();
+    if (!userId) { log("❌ Enter a user ID", "error"); return; }
+
+    try {
+      const data = await apiCall("room.removeMember", "POST", { roomId: currentRoomId, userId }, token);
+      if (data.error) {
+        setStatus("memberMgmtStatus", "❌ " + data.error.message, "error");
+        log("❌ Remove member failed: " + data.error.message, "error");
+        return;
+      }
+      setStatus("memberMgmtStatus", "✅ Member removed", "success");
+      log("✅ Member removed: " + userId);
+      document.getElementById("updateUserId").value = "";
+      loadMyRooms();
+    } catch (err) {
+      log("❌ " + err.message, "error");
+    }
+  }
+
+  // ── MESSAGES ─────────────────────────────────────────
+
+  async function loadMessages(roomId) {
+    try {
+      const data = await apiCall("room.messages?input=" + encodeURIComponent(JSON.stringify({ roomId, limit: 50 })), "GET", null, token);
+      if (data.error) { log("❌ Load messages failed: " + data.error.message, "error"); return; }
+
+      const messages = data.result.data.messages;
+      const container = document.getElementById("messages");
+      container.innerHTML = "";
+      messages.forEach(addMessage);
+      log("✅ Loaded " + messages.length + " messages");
+    } catch (err) {
+      log("❌ " + err.message, "error");
+    }
+  }
+
+  function addMessage(message) {
+    const div = document.createElement("div");
+    div.className = "message-item";
+    div.id = "msg-" + message.id;
+
+    let content = "";
+    if (message.type === "TEXT") {
+      content = message.content;
+    } else {
+      content = `[${message.type}] <a href="${message.fileUrl}" target="_blank">${message.fileName || "View File"}</a>`;
+    }
+
+    div.innerHTML = `
+      <span class="sender">${message.sender.username}</span>
+      <span class="time">${new Date(message.createdAt).toLocaleTimeString()}</span>
+      <div style="margin-top: 4px;">${content}</div>
+      <button class="btn-danger" onclick="deleteMessage('${message.id}')" style="margin-top: 4px; padding: 2px 8px; font-size: 11px;">Delete</button>
+    `;
+
+    const container = document.getElementById("messages");
+    container.appendChild(div);
+    container.scrollTop = 99999;
+  }
+
+  function sendMessage() {
+    if (!socket) { log("❌ Connect socket first", "error"); return; }
+    if (!currentRoomId) { log("❌ Select a room first", "error"); return; }
+
+    const content = document.getElementById("messageInput").value.trim();
+    if (!content) { log("❌ Message cannot be empty", "error"); return; }
+
+    socket.emit("message:send", {
+      roomId: currentRoomId,
+      type: "TEXT",
+      content,
+    });
+
+    document.getElementById("messageInput").value = "";
+    stopTyping();
+    log("📤 Sent: " + content);
+  }
+
+  async function sendFile() {
+    if (!socket) { log("❌ Connect socket first", "error"); return; }
+    if (!currentRoomId) { log("❌ Select a room first", "error"); return; }
+
+    const fileInput = document.getElementById("fileInput");
+      // ← Add this debug
+  log("📁 Files in input: " + fileInput.files.length);
+
+  if (!fileInput.files || fileInput.files.length === 0) {
+    log("❌ No file selected — please choose a file first", "error");
+    return;
+  }
+    const fileType = document.getElementById("fileType").value;
+
+    const file = fileInput.files[0];
+
+    if (!file) { log("❌ Select a file first", "error"); return; }
+
+    
+    log("📤 Requesting upload signature...");
+    log("📁 File: " + file.name + " | Size: " + file.size + " | Type: " + file.type);
+
+    try {
+      // Step 1: Get signature from backend
+      const sigData = await apiCall("upload.getUploadSignature", "POST", {
+        mimeType: file.type,
+        fileName: file.name,
+        fileSizeInBytes: file.size,
+      }, token);
+
+      if (sigData.error) {
+        log("❌ Signature failed: " + sigData.error.message, "error");
+        return;
+      }
+
+      const { signature, timestamp, folder, uploadUrl, apiKey,resourceType } = sigData.result.data;
+
+      // Step 2: Upload directly to Cloudinary
+      log("📤 Uploading to Cloudinary...");
+      const formData = new FormData();
+      formData.append("file", file);
+      formData.append("signature", signature);
+      formData.append("timestamp", timestamp);
+      formData.append("api_key", apiKey);
+      formData.append("folder", folder);
+
+      const uploadRes = await fetch(uploadUrl, { method: "POST", body: formData });
+      const uploadData = await uploadRes.json();
+
+      if (uploadData.error) {
+        log("❌ Upload failed: " + uploadData.error.message, "error");
+        return;
+      }
+
+      log("✅ Uploaded to Cloudinary: " + uploadData.secure_url);
+
+      // Step 3: Send message via Socket.io
+      socket.emit("message:send", {
+        roomId: currentRoomId,
+        type: fileType,
+        fileUrl: uploadData.secure_url,
+        fileName: file.name,
+        fileMimeType: file.type,
+        fileSizeInBytes: file.size,
+      });
+
+      fileInput.value = "";
+      log("📤 File message sent!");
+    } catch (err) {
+      log("❌ " + err.message, "error");
+    }
+  }
+
+  function deleteMessage(messageId) {
+    if (!socket || !currentRoomId) return;
+    socket.emit("message:delete", { messageId, roomId: currentRoomId });
+    log("🗑️ Deleting message: " + messageId);
+  }
+
+  // ── TYPING ────────────────────────────────────────────
+
+  function onTyping() {
+    if (!socket || !currentRoomId) return;
+    socket.emit("typing:start", { roomId: currentRoomId });
+    clearTimeout(typingTimeout);
+    typingTimeout = setTimeout(stopTyping, 2000);
+  }
+
+  function stopTyping() {
+    if (!socket || !currentRoomId) return;
+    socket.emit("typing:stop", { roomId: currentRoomId });
+  }
+
+  // Enter key to send
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && document.activeElement.id === "messageInput") {
+      sendMessage();
+    }
+  });
+</script>
+
+</body>
+</html>
+```
